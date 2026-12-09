@@ -27,6 +27,14 @@ ACOUSTIC_DIM = 8
 POS_DIM = 3
 OFFSET_SCALE_SEC = 10.0
 
+# Dual-gate moving-average plateau rescue + short-segment strictness guard (sponsor @ high-res)
+SPONSOR_PLAT_VIDEO_GATE = 0.96
+SPONSOR_PLAT_FRAME_RATIO = 0.82
+SPONSOR_PLAT_MEAN_RATIO = 0.96
+SPONSOR_PLAT_MIN_DUR_SEC = 20.0
+SPONSOR_SHORT_STRICT_MAX_DUR_SEC = 15.0
+SPONSOR_SHORT_STRICT_VIDEO_GATE = 0.97
+
 
 def build_position_features(
     num_steps: int,
@@ -695,26 +703,86 @@ def decode_segments_from_probs(
         else:
             smooth = probs
 
-        hi_indices = np.flatnonzero(smooth >= hi_th)
-        if hi_indices.size == 0:
-            continue
         raw_spans: list[list[int]] = []
-        last_e = -1
-        for idx_val in hi_indices:
-            i = int(idx_val)
-            if i <= last_e:
-                continue
-            s = i
-            while s > 0 and smooth[s - 1] >= lo_th_start:
-                s -= 1
-            e = i
-            while e + 1 < t_len and smooth[e + 1] >= lo_th_end:
-                e += 1
-            if raw_spans and s <= raw_spans[-1][1] + 1:
-                raw_spans[-1][1] = max(raw_spans[-1][1], e)
-            else:
-                raw_spans.append([s, e])
-            last_e = e
+        hi_indices = np.flatnonzero(smooth >= hi_th)
+        if hi_indices.size > 0:
+            last_e = -1
+            for idx_val in hi_indices:
+                i = int(idx_val)
+                if i <= last_e:
+                    continue
+                s = i
+                while s > 0 and smooth[s - 1] >= lo_th_start:
+                    s -= 1
+                e = i
+                while e + 1 < t_len and smooth[e + 1] >= lo_th_end:
+                    e += 1
+                if raw_spans and s <= raw_spans[-1][1] + 1:
+                    raw_spans[-1][1] = max(raw_spans[-1][1], e)
+                else:
+                    raw_spans.append([s, e])
+                last_e = e
+
+        # Secondary O(T) moving-average relative sustained-plateau rescue gate (sponsor @ high-res)
+        plat_enabled = (
+            cat == "sponsor"
+            and is_high_res
+            and (video_probs is None or float(video_probs[c_idx]) >= SPONSOR_PLAT_VIDEO_GATE)
+        )
+        if plat_enabled:
+            eff_plat_frame = hi_th * SPONSOR_PLAT_FRAME_RATIO
+            eff_plat_mean = hi_th * SPONSOR_PLAT_MEAN_RATIO
+            if eff_plat_mean < hi_th:
+                w = max(1, int(round(SPONSOR_PLAT_MIN_DUR_SEC / step_sec)))
+                plat_spans: list[list[int]] = []
+                if t_len >= w:
+                    cs = np.empty(t_len + 1, dtype=np.float64)
+                    cs[0] = 0.0
+                    np.cumsum(smooth, dtype=np.float64, out=cs[1:])
+                    ok = ((cs[w:] - cs[:-w]) / float(w)) >= eff_plat_mean
+                    if eff_plat_frame > 0.0:
+                        bad = np.empty(t_len + 1, dtype=np.int32)
+                        bad[0] = 0
+                        np.cumsum(smooth < eff_plat_frame, dtype=np.int32, out=bad[1:])
+                        ok &= (bad[w:] - bad[:-w]) == 0
+                    hit_starts = np.flatnonzero(ok)
+                    if hit_starts.size > 0:
+                        win_spans: list[list[int]] = []
+                        for idx_val in hit_starts:
+                            rs_i = int(idx_val)
+                            re_i = rs_i + w - 1
+                            if win_spans and rs_i <= win_spans[-1][1] + 1:
+                                win_spans[-1][1] = re_i
+                            else:
+                                win_spans.append([rs_i, re_i])
+                        ref_th = eff_plat_frame if eff_plat_frame > 0.0 else eff_plat_mean
+                        for rs_i, re_i in win_spans:
+                            is_rescued_only = float(np.max(smooth[rs_i : re_i + 1])) < hi_th
+                            if is_rescued_only:
+                                exp_lo_s = ref_th * lo_ratio_start
+                                exp_lo_e = ref_th * lo_ratio_end
+                            else:
+                                exp_lo_s = min(lo_th_start, ref_th)
+                                exp_lo_e = min(lo_th_end, ref_th)
+                            s = rs_i
+                            while s > 0 and smooth[s - 1] >= exp_lo_s:
+                                s -= 1
+                            e = re_i
+                            while e + 1 < t_len and smooth[e + 1] >= exp_lo_e:
+                                e += 1
+                            plat_spans.append([s, e])
+                if plat_spans:
+                    combined = sorted(raw_spans + plat_spans, key=lambda x: (x[0], x[1]))
+                    merged_raw: list[list[int]] = []
+                    for s, e in combined:
+                        if merged_raw and s <= merged_raw[-1][1] + 1:
+                            merged_raw[-1][1] = max(merged_raw[-1][1], e)
+                        else:
+                            merged_raw.append([s, e])
+                    raw_spans = merged_raw
+
+        if not raw_spans:
+            continue
 
         b_start_col = boundary_probs[:, c_idx, 0] if boundary_probs is not None else None
         b_end_col = boundary_probs[:, c_idx, 1] if boundary_probs is not None else None
@@ -846,7 +914,16 @@ def decode_segments_from_probs(
 
             start_sec = max(win_start_sec, min(start_sec, win_end_sec))
             end_sec = max(start_sec, min(end_sec, win_end_sec))
-            if end_sec - start_sec < min_dur:
+            seg_dur = end_sec - start_sec
+            if seg_dur < min_dur:
+                continue
+            if (
+                cat == "sponsor"
+                and is_high_res
+                and seg_dur < SPONSOR_SHORT_STRICT_MAX_DUR_SEC
+                and video_probs is not None
+                and float(video_probs[c_idx]) < SPONSOR_SHORT_STRICT_VIDEO_GATE
+            ):
                 continue
 
             slice_s = max(0, int(math.floor((start_sec - offset_sec) / step_sec)))

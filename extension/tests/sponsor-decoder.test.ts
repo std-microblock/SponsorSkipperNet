@@ -282,4 +282,83 @@ describe("sponsor-decoder (pooling, position features, segment decoding)", () =>
       expect(intros[i].start).toBeGreaterThanOrEqual(intros[i - 1].end);
     }
   });
+
+  it("rescues sustained high-res sponsor plateaus via moving-average relative dual-gate", () => {
+    const T = 320; // 80s at 4Hz
+    const fp = new Float32Array(T * 5);
+    // 24s plateau [20s..44s) at 0.83 (< 0.85, >= 0.85 * 0.96 = 0.816)
+    for (let t = 80; t < 176; t++) fp[t * 5 + 0] = 0.83;
+    // Shoulders within rescued-only hysteresis expansion
+    for (let t = 76; t < 80; t++) fp[t * 5 + 0] = 0.6;
+    for (let t = 176; t < 180; t++) fp[t * 5 + 0] = 0.5;
+
+    const rescued = decodeSegmentsFromProbs({
+      frameProbs: fp,
+      numSeconds: T,
+      videoProbs: new Float32Array([0.98, 0, 0, 0, 0]),
+      stepSec: 0.25,
+      totalDuration: 80,
+      sponsorThreshold: 0.85,
+      otherThreshold: 0.65,
+    });
+    expect(rescued.length).toBe(1);
+    expect(rescued[0].category).toBe("sponsor");
+    expect(rescued[0].start).toBeCloseTo(19.0, 0);
+    expect(rescued[0].end).toBeCloseTo(45.0, 0);
+
+    const lowVid = decodeSegmentsFromProbs({
+      frameProbs: fp,
+      numSeconds: T,
+      videoProbs: new Float32Array([0.92, 0, 0, 0, 0]),
+      stepSec: 0.25,
+      totalDuration: 80,
+      sponsorThreshold: 0.85,
+      otherThreshold: 0.65,
+    });
+    expect(lowVid.length).toBe(0);
+
+    const fpDipped = new Float32Array(fp);
+    for (let t = 126; t < 130; t++) fpDipped[t * 5 + 0] = 0.4;
+    const dipped = decodeSegmentsFromProbs({
+      frameProbs: fpDipped,
+      numSeconds: T,
+      videoProbs: new Float32Array([0.98, 0, 0, 0, 0]),
+      stepSec: 0.25,
+      totalDuration: 80,
+      sponsorThreshold: 0.85,
+      otherThreshold: 0.65,
+    });
+    expect(dipped.length).toBe(0);
+  });
+
+  it("enforces short-segment strictness guard (<15s sponsor requires videoProb >= 0.97)", () => {
+    const T = 240; // 60s at 4Hz
+    const fp = new Float32Array(T * 5);
+    // 10s spike [20s..30s) at 0.92
+    for (let t = 80; t < 120; t++) fp[t * 5 + 0] = 0.92;
+
+    const rejected = decodeSegmentsFromProbs({
+      frameProbs: fp,
+      numSeconds: T,
+      videoProbs: new Float32Array([0.92, 0, 0, 0, 0]),
+      stepSec: 0.25,
+      totalDuration: 60,
+      sponsorThreshold: 0.85,
+      otherThreshold: 0.65,
+    });
+    expect(rejected.length).toBe(0);
+
+    const accepted = decodeSegmentsFromProbs({
+      frameProbs: fp,
+      numSeconds: T,
+      videoProbs: new Float32Array([0.98, 0, 0, 0, 0]),
+      stepSec: 0.25,
+      totalDuration: 60,
+      sponsorThreshold: 0.85,
+      otherThreshold: 0.65,
+    });
+    expect(accepted.length).toBe(1);
+    expect(accepted[0].start).toBeCloseTo(20.0, 0);
+    expect(accepted[0].end).toBeCloseTo(30.0, 0);
+  });
 });

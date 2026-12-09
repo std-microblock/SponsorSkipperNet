@@ -101,15 +101,15 @@ jobs:
             Local, audio-only sponsor segment detection for Chrome, Firefox, and CLI.
 
             ### Highlights
-            - **Model `v1.2` (`34.66 MiB`)**: Stage-2 bit-exact Mixed-QAT distilled 14-layer audio encoder (`28.85 MiB` mixed Q4/Q8 `MatMulNBits` — 22.8k steps over 40k videos, `67.3%` non-blank CTC lexical match, `1.0000` real-audio quantization parity) + `SponsorSkipperNet v1.2` head (`5.76 MiB` Q4, 5-layer SwiGLU RoPE Conformer + 10-ch symmetric/local-contrast cues, Stage-1 + bit-exact Q4-QAT 50/50 hybrid soup, `T=1.8`). Complete extension archive remains **~38 MiB**.
-            - **Benchmarks (1,249 frozen unseen-creator videos)**: Sponsor PR-AUC **0.9427** (`+0.76%` vs `v1.1`), Peak Segment F1 @ IoU ≥ 0.5 **0.9108** (surpassing the 166 MB 70L reference!), Default `@0.85` F1 **0.9043** (Precision **98.24%**, Recall **83.77%**, Mean IoU **0.9414**, Ad-Free FPR **0.68%** — 3.2× lower than `v1.1`, Hard-Neg FPR **2.08%** — 2× lower, Start MAE **3.12s** with **0.96s** median, End MAE **0.68s**; strict `th=0.90` reaches **0.34%** FPR / **98.50%** precision / **0.8859** F1). Expanded 1,783-video PR-AUC **0.9457** / `@0.85` F1 **0.8965** (`1.06%` FPR).
+            - **Model `v1.3` (`34.65 MiB`)**: Distilled 14-layer mixed Q4/Q8 audio encoder (`28.85 MiB`) + `SponsorSkipperNet v1.3` Q4 `b32` 5-layer SwiGLU RoPE Conformer head (`5.76 MiB`, `T=2.0`, default `th=0.85`), trained on ~41.7k community-annotated videos with offline 60ms CTC soft-implant/tail-ad mining, false-negative denoising, CTA masking, streaming right-edge crop augmentation, negative peak-FP suppression, and bit-exact Q4-QAT hybrid soup, paired with an O(T) moving-average dual-gate + short-segment guard decoder. Complete extension archive remains **~38 MiB**.
+            - **Benchmarks**: Frozen-1249 (zero creator overlap) Sponsor PR-AUC **0.9427**, Peak Segment F1 @ IoU ≥ 0.5 **0.9108** (`@0.74`), Default `@0.85` F1 **0.9068** (`+0.25%` vs `v1.2`; Precision **98.10%**, Recall **84.31%**, Mean IoU **0.9424**, Ad-Free FPR **0.68%**, Hard-Neg FPR **2.08%**, Start MAE **3.04s** / med **1.17s**, End MAE **0.69s**), Strict `@0.90` F1 **0.8986** (`+1.27%` vs `v1.2`, Ad-Free FPR **0.68%**). Expanded-1783 PR-AUC **0.9467** / `@0.85` F1 **0.8986** (`1.06%` FPR); Full-5664 (1,357 unseen creators) PR-AUC **0.9470** / Peak F1 **0.8903** / `@0.85` F1 **0.8831**.
             - **100% Local**: Runs on-device via ONNX Runtime WebGPU / WASM with zero cloud calls.
             - See [`MODEL_CARD.md`](./MODEL_CARD.md) for full benchmarks and architecture details.
 
             ### Release Assets
             - `sponsorskippernet-chrome-${{ steps.ver.outputs.version }}.zip` — Load unpacked in `chrome://extensions` (Developer mode).
             - `sponsorskippernet-firefox-${{ steps.ver.outputs.version }}.xpi` — Firefox 128+ MV3 package (load temporarily in `about:debugging` or install unsigned in Firefox Developer Edition / Nightly).
-            - `sponsorskippernet-models-${{ steps.ver.outputs.version }}.tar.gz` / `.zip` — Standalone `v1.2` ONNX weights for `inference/predict.py`.
+            - `sponsorskippernet-models-${{ steps.ver.outputs.version }}.tar.gz` / `.zip` — Standalone `v1.3` ONNX weights for `inference/predict.py`.
             - `SHA256SUMS.txt` — SHA-256 checksums.
           files: |
             release-assets/sponsorskippernet-chrome-*.zip

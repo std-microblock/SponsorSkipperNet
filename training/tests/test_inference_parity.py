@@ -69,3 +69,38 @@ def test_standalone_srt_and_chapters_formatting() -> None:
     assert "START=65500" in chapters
     assert "END=120250" in chapters
     assert "title=[SPONSOR] (93%)" in chapters
+
+
+def test_dual_gate_plateau_rescue_and_short_guard_parity() -> None:
+    from src.model import decode_segments_from_probs
+
+    pred = _load_predict_module()
+
+    # 1. Sustained 24s plateau at 0.83 (< 0.85) with shoulders
+    t_len = 320
+    fp = np.zeros((t_len, 5), dtype=np.float32)
+    fp[80:176, 0] = 0.83
+    fp[76:80, 0] = 0.60
+    fp[176:180, 0] = 0.50
+
+    vp_hi = np.array([0.98, 0.0, 0.0, 0.0, 0.0], dtype=np.float32)
+    vp_lo = np.array([0.92, 0.0, 0.0, 0.0, 0.0], dtype=np.float32)
+
+    m_hi = decode_segments_from_probs(fp, None, vp_hi, step_sec=0.25, thresholds={"sponsor": 0.85})
+    p_hi = pred.decode_segments_np(fp, None, vp_hi, step_sec=0.25, sponsor_threshold=0.85)
+    assert m_hi == p_hi
+    assert len(m_hi) == 1
+
+    m_lo = decode_segments_from_probs(fp, None, vp_lo, step_sec=0.25, thresholds={"sponsor": 0.85})
+    p_lo = pred.decode_segments_np(fp, None, vp_lo, step_sec=0.25, sponsor_threshold=0.85)
+    assert m_lo == p_lo == []
+
+    # 2. Short 10s spike (< 15s) rejected at video_prob=0.92, accepted at 0.98
+    fp_short = np.zeros((240, 5), dtype=np.float32)
+    fp_short[80:120, 0] = 0.92
+    assert decode_segments_from_probs(fp_short, None, vp_lo, step_sec=0.25, thresholds={"sponsor": 0.85}) == []
+    assert pred.decode_segments_np(fp_short, None, vp_lo, step_sec=0.25, sponsor_threshold=0.85) == []
+    m_s = decode_segments_from_probs(fp_short, None, vp_hi, step_sec=0.25, thresholds={"sponsor": 0.85})
+    p_s = pred.decode_segments_np(fp_short, None, vp_hi, step_sec=0.25, sponsor_threshold=0.85)
+    assert m_s == p_s
+    assert len(m_s) == 1

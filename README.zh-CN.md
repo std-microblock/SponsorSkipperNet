@@ -8,7 +8,7 @@
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/cecpbeibjcpokpganffkkjbmbbipdieg?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white&color=4285F4)](https://chromewebstore.google.com/detail/sponsorskippernet/cecpbeibjcpokpganffkkjbmbbipdieg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0ea5e9.svg)](LICENSE)
-[![Model: v1.2 (34.7 MiB)](https://img.shields.io/badge/Model-v1.2%20(34.7%20MiB)-10b981.svg)](MODEL_CARD.md)
+[![Model: v1.3 (34.7 MiB)](https://img.shields.io/badge/Model-v1.3%20(34.7%20MiB)-10b981.svg)](MODEL_CARD.md)
 
 [English](README.md) · **简体中文**
 
@@ -32,17 +32,14 @@
 
 ## 模型版本与评测
 
-模型目前提供以下规格：
+默认内置 **`v1.3`** 轻量纯音频模型（权重 `34.65 MiB`，仅 70 层参考模型 1/5 大小），在 4.17 万视频上训练，兼具高召回、低误报与精准边界。
 
-- **`v1.2`（插件默认内置）**：最新轻量级纯音频模型（在 40k 视频上经 22.8k 步 Stage-2 比特精确混合 Q4/Q8 QAT 蒸馏的 14 层 SenseVoice Encoder + 5 层 SwiGLU RoPE Conformer & 10 通道对称边界对比特征 + 精确 Q4-QAT 混合 Soup 检测头，权重体积 **`34.66 MiB`**，插件总大小约 `38 MiB`），在保持 1/5 体积的前提下，默认误跳率骤降至 **`0.68%`**（较 `v1.1` 降 3.2×），峰值 F1、平均 IoU 与起止边界精度全面超越 166 MB 70 层参考模型。
-- **`v1-full`**：原始 70 层 SenseVoice Encoder 参考模型（约 `166 MB`），适合作为基准参考或离线蒸馏教师。
-
-在冻结的 **1,249 个未见创作者视频**（训练集与验证集创作者零重叠）上的同口径实测表现：
+在冻结的 **1,249 个未见创作者视频**（零重叠）上的实测对比：
 
 | 版本 | 权重大小 | 口播广告精确率 / 召回率 | Segment F1（`th=0.85`） | 无广告误报率 | 结束边界误差 |
 | --- | --- | --- | --- | --- | --- |
-| **`v1.2`**（默认） | `34.66 MiB` | **`98.2%` / `83.8%`** | **`0.9043`**（峰值 **`0.9108`**） | **`0.68%`**（严格模式 `@0.90` **`0.34%`**） | **`0.68s`**（mIoU **`94.1%`**） |
-| `v1.1`（旧版） | `34.59 MiB` | `96.6%` / `84.2%` | `0.8994`（峰值 `0.9026`） | `2.20%`（严格模式 `@0.90` `0.34%`） | `0.72s`（mIoU `93.7%`） |
+| **`v1.3`**（默认） | `34.65 MiB` | **`98.1%` / `84.3%`** | **`0.9068`**（峰值 **`0.9108`**） | **`0.68%`** | **`0.69s`**（mIoU **`94.2%`**） |
+| `v1.2`（旧版） | `34.66 MiB` | `98.2%` / `83.8%` | `0.9043`（峰值 `0.9108`） | `0.68%` | `0.68s`（mIoU `94.1%`） |
 | **`v1-full`**（70L 参考） | `~166 MB` | `97.8%` / `85.0%` | `0.9095`（`@0.88`） | `0.85%` | `0.89s`（mIoU `93.7%`） |
 
 完整的分项指标、模型架构与局限性请参阅 [MODEL_CARD.md](MODEL_CARD.md)。

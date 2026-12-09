@@ -81,9 +81,9 @@ Export the temperature-calibrated ONNX head (with optional 4-bit `MatMulNBits` q
 python -m src.export_onnx \
   --ckpt checkpoints/sponsorskippernet_soup.pt \
   --out-dir exports \
-  --frame-temp 1.8 \
+  --frame-temp 2.0 \
   --recommended-threshold 0.85 \
-  --model-version v1.2 \
+  --model-version v1.3 \
   --copy-to-weights
 ```
 

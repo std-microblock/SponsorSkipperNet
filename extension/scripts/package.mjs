@@ -3,8 +3,9 @@
  *
  * Produces POSIX-compliant ZIP/XPI archives (forward-slash paths, DEFLATE level 9,
  * zero external `zip` binary dependency so Windows, macOS, and Linux CI behave identically):
- *   - Chrome:  sponsorskippernet-chrome-<version>.zip
- *   - Firefox: sponsorskippernet-firefox-<version>.xpi
+ *   - Chrome:         sponsorskippernet-chrome-<version>.zip
+ *   - Firefox:        sponsorskippernet-firefox-<version>.xpi
+ *   - Firefox Source: sponsorskippernet-firefox-source-<version>.zip (for AMO review)
  */
 
 import fs from "node:fs";
@@ -20,6 +21,13 @@ import {
 } from "./build.mjs";
 
 const MAX_ARCHIVE_BYTES = 60 * 1024 * 1024;
+const MAX_SOURCE_ARCHIVE_BYTES = 180 * 1024 * 1024;
+const REQUIRED_MODEL_FILES = [
+  "sensevoice_encoder.onnx",
+  "sponsor_head.onnx",
+  "sensevoice_cmvn.json",
+  "sponsor_head_meta.json",
+];
 
 // Precomputed IEEE 802.3 CRC-32 lookup table
 const CRC32_TABLE = new Uint32Array(256);
@@ -64,32 +72,25 @@ function collectFilesRecursive(baseDir, relPrefix = "") {
   return results;
 }
 
-export function createZipArchive(sourceDir, outputPath) {
-  const files = collectFilesRecursive(sourceDir);
-  if (files.length === 0) {
-    throw new Error(`[package] No files found in ${sourceDir}`);
+function writeZipEntries(entries, outputPath) {
+  if (entries.length === 0) {
+    throw new Error(`[package] No entries to archive for ${outputPath}`);
   }
 
-  for (const { rel } of files) {
-    if (rel.endsWith(".map")) {
-      throw new Error(`[package] Unexpected sourcemap found in production build: ${rel}`);
-    }
-  }
-
+  const sorted = [...entries].sort((a, b) => a.rel.localeCompare(b.rel));
   const localParts = [];
   const centralParts = [];
   let offset = 0;
 
-  for (const { rel, full } of files) {
+  for (const { rel, data, mtime } of sorted) {
     const nameBuf = Buffer.from(rel.replace(/\\/g, "/"), "utf8");
-    const rawData = fs.readFileSync(full);
-    const stat = fs.statSync(full);
+    const rawData = Buffer.isBuffer(data) ? data : Buffer.from(data, "utf8");
     const checksum = crc32(rawData);
     const deflated = zlib.deflateRawSync(rawData, { level: 9 });
     const useDeflate = deflated.length < rawData.length;
     const payload = useDeflate ? deflated : rawData;
     const method = useDeflate ? 8 : 0;
-    const { dosTime, dosDate } = toDosTimeDate(stat.mtime);
+    const { dosTime, dosDate } = toDosTimeDate(mtime ?? new Date());
 
     // Local file header (30 bytes + filename)
     const localHeader = Buffer.alloc(30);
@@ -136,8 +137,8 @@ export function createZipArchive(sourceDir, outputPath) {
   eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(0, 4); // disk number
   eocd.writeUInt16LE(0, 6); // start disk
-  eocd.writeUInt16LE(files.length, 8);
-  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt16LE(sorted.length, 8);
+  eocd.writeUInt16LE(sorted.length, 10);
   eocd.writeUInt32LE(centralDirSize, 12);
   eocd.writeUInt32LE(offset, 16);
   eocd.writeUInt16LE(0, 20); // comment len
@@ -145,7 +146,151 @@ export function createZipArchive(sourceDir, outputPath) {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const archiveBuf = Buffer.concat([...localParts, ...centralParts, eocd]);
   fs.writeFileSync(outputPath, archiveBuf);
-  return { outputPath, bytes: archiveBuf.length, fileCount: files.length };
+  return { outputPath, bytes: archiveBuf.length, fileCount: sorted.length };
+}
+
+export function createZipArchive(sourceDir, outputPath) {
+  const files = collectFilesRecursive(sourceDir);
+  if (files.length === 0) {
+    throw new Error(`[package] No files found in ${sourceDir}`);
+  }
+
+  for (const { rel } of files) {
+    if (rel.endsWith(".map")) {
+      throw new Error(`[package] Unexpected sourcemap found in production build: ${rel}`);
+    }
+  }
+
+  const entries = files.map(({ rel, full }) => ({
+    rel,
+    data: fs.readFileSync(full),
+    mtime: fs.statSync(full).mtime,
+  }));
+  return writeZipEntries(entries, outputPath);
+}
+
+function buildAmoReadme(version) {
+  return [
+    `# SponsorSkipperNet v${version} — Firefox MV3 Source Code Build Guide`,
+    "",
+    "This archive contains the complete, unminified TypeScript source code, build scripts,",
+    "static assets, and bundled local ONNX audio model weights required to reproduce the",
+    `Firefox MV3 extension archive (\`sponsorskippernet-firefox-${version}.xpi\`).`,
+    "",
+    "## Environment Requirements",
+    "",
+    "- **Operating System**: Linux, macOS, or Windows",
+    "- **Node.js**: v22+ or v24+ (tested on Node.js 24 LTS)",
+    "- **Package Manager**: `pnpm` v10 or v11 (e.g., `corepack enable && corepack prepare pnpm@11 --activate`)",
+    "",
+    "## Reproduce the Exact Build",
+    "",
+    "Extract this ZIP archive into an empty directory and run:",
+    "",
+    "```bash",
+    "pnpm install --frozen-lockfile",
+    "pnpm run build:firefox",
+    "```",
+    "",
+    "The compiled extension directory is written to `dist-firefox/` and matches the contents",
+    `of \`sponsorskippernet-firefox-${version}.xpi\` file-for-file.`,
+    "",
+    "To also generate the `.xpi` archive locally:",
+    "",
+    "```bash",
+    `pnpm run package:firefox -- --skip-build --out-dir=./out --version=${version}`,
+    "```",
+    "",
+    "To optionally run type-checking and unit tests:",
+    "",
+    "```bash",
+    "pnpm run typecheck",
+    "pnpm run test",
+    "```",
+    "",
+    "## Notes on Bundled Assets",
+    "",
+    "- `public/models/*.onnx` and `public/models/*.json` are the pre-trained local ONNX",
+    "  audio inference weights (SenseVoice encoder + SponsorSkipperNet head) bundled inside",
+    "  the extension so all detection runs 100% offline with zero network calls.",
+    "- `dist-firefox/ort/ort-wasm-simd-threaded.asyncify.{mjs,wasm}` are copied verbatim",
+    "  from the `onnxruntime-web` npm dependency during `pnpm run build:firefox`.",
+    "",
+  ].join("\n");
+}
+
+export function createFirefoxSourceArchive(extensionRoot, outputPath, version = "0.0.0") {
+  const modelsDir = path.join(extensionRoot, "public", "models");
+  const missingModels = REQUIRED_MODEL_FILES.filter(
+    (name) => !fs.existsSync(path.join(modelsDir, name))
+  );
+  if (missingModels.length > 0) {
+    throw new Error(
+      `[package:firefox:source] Missing model file(s) in public/models/: ${missingModels.join(", ")}. Run \`node ../scripts/sync-weights.mjs\` first.`
+    );
+  }
+
+  const rootFiles = [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "vitest.config.ts",
+  ];
+  const includeDirs = ["src", "public", "scripts", "tests"];
+  const skipFileNames = new Set([".DS_Store", "Thumbs.db"]);
+
+  const entries = [];
+  for (const rel of rootFiles) {
+    const full = path.join(extensionRoot, rel);
+    if (!fs.existsSync(full)) {
+      throw new Error(`[package:firefox:source] Missing required root file: ${full}`);
+    }
+    entries.push({
+      rel,
+      data: fs.readFileSync(full),
+      mtime: fs.statSync(full).mtime,
+    });
+  }
+
+  const licensePath = path.resolve(extensionRoot, "..", "LICENSE");
+  if (fs.existsSync(licensePath)) {
+    entries.push({
+      rel: "LICENSE",
+      data: fs.readFileSync(licensePath),
+      mtime: fs.statSync(licensePath).mtime,
+    });
+  }
+
+  for (const dirName of includeDirs) {
+    const dirPath = path.join(extensionRoot, dirName);
+    if (!fs.existsSync(dirPath)) continue;
+    for (const { rel, full } of collectFilesRecursive(dirPath)) {
+      const baseName = path.basename(rel);
+      if (skipFileNames.has(baseName) || rel.endsWith(".map")) {
+        continue;
+      }
+      entries.push({
+        rel: `${dirName}/${rel}`,
+        data: fs.readFileSync(full),
+        mtime: fs.statSync(full).mtime,
+      });
+    }
+  }
+
+  entries.push({
+    rel: "README_BUILD.md",
+    data: Buffer.from(buildAmoReadme(version), "utf8"),
+    mtime: new Date(),
+  });
+
+  const result = writeZipEntries(entries, outputPath);
+  if (result.bytes > MAX_SOURCE_ARCHIVE_BYTES) {
+    throw new Error(
+      `[package:firefox:source] Archive exceeds ${Math.round(MAX_SOURCE_ARCHIVE_BYTES / (1024 * 1024))} MB budget (${result.bytes} bytes)`
+    );
+  }
+  return result;
 }
 
 function parseArgs(argv) {
@@ -172,7 +317,9 @@ function parseArgs(argv) {
     : String(manifest.version || "0.0.0").trim();
 
   const skipBuild = argv.includes("--skip-build");
-  return { targets, outDir, version, skipBuild };
+  const withSource = argv.includes("--with-source");
+  const sourceOnly = argv.includes("--source-only");
+  return { targets, outDir, version, skipBuild, withSource, sourceOnly };
 }
 
 function validateTargetDist(target, distDir) {
@@ -199,30 +346,42 @@ function validateTargetDist(target, distDir) {
 }
 
 async function main() {
-  const { targets, outDir, version, skipBuild } = parseArgs(process.argv);
+  const { targets, outDir, version, skipBuild, withSource, sourceOnly } = parseArgs(process.argv);
 
-  for (const target of targets) {
-    if (!skipBuild) {
-      await buildTarget(target, { devMode: false, watch: false });
+  if (!sourceOnly) {
+    for (const target of targets) {
+      if (!skipBuild) {
+        await buildTarget(target, { devMode: false, watch: false });
+      }
+      const distDir = getDistDirForTarget(target);
+      validateTargetDist(target, distDir);
+
+      const ext = target === "firefox" ? "xpi" : "zip";
+      const fileName = `sponsorskippernet-${target}-${version}.${ext}`;
+      const outPath = path.join(outDir, fileName);
+
+      const { bytes, fileCount } = createZipArchive(distDir, outPath);
+      const sizeMb = (bytes / (1024 * 1024)).toFixed(2);
+      console.log(
+        `Packaged SponsorSkipperNet [${target}] (${fileCount} files, ${sizeMb} MB) -> ${outPath}`
+      );
+
+      if (bytes > MAX_ARCHIVE_BYTES) {
+        throw new Error(
+          `[package:${target}] Archive ${fileName} exceeds 60 MB budget (${bytes} bytes)`
+        );
+      }
     }
-    const distDir = getDistDirForTarget(target);
-    validateTargetDist(target, distDir);
+  }
 
-    const ext = target === "firefox" ? "xpi" : "zip";
-    const fileName = `sponsorskippernet-${target}-${version}.${ext}`;
-    const outPath = path.join(outDir, fileName);
-
-    const { bytes, fileCount } = createZipArchive(distDir, outPath);
+  if (sourceOnly || (withSource && targets.includes("firefox"))) {
+    const srcFileName = `sponsorskippernet-firefox-source-${version}.zip`;
+    const srcOutPath = path.join(outDir, srcFileName);
+    const { bytes, fileCount } = createFirefoxSourceArchive(rootDir, srcOutPath, version);
     const sizeMb = (bytes / (1024 * 1024)).toFixed(2);
     console.log(
-      `Packaged SponsorSkipperNet [${target}] (${fileCount} files, ${sizeMb} MB) -> ${outPath}`
+      `Packaged SponsorSkipperNet [firefox-source] (${fileCount} files, ${sizeMb} MB) -> ${srcOutPath}`
     );
-
-    if (bytes > MAX_ARCHIVE_BYTES) {
-      throw new Error(
-        `[package:${target}] Archive ${fileName} exceeds 60 MB budget (${bytes} bytes)`
-      );
-    }
   }
 }
 

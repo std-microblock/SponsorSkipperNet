@@ -7,7 +7,7 @@ import {
   FIREFOX_GECKO_ID,
   FIREFOX_MIN_VERSION,
 } from "../scripts/manifest-builder.mjs";
-import { createZipArchive } from "../scripts/package.mjs";
+import { createFirefoxSourceArchive, createZipArchive } from "../scripts/package.mjs";
 import { buildCanonicalPageBase, buildGenericMediaKey } from "../src/core/media-sniffer";
 
 const baseManifest = JSON.parse(
@@ -143,6 +143,61 @@ describe("Firefox Xray-safe URL canonicalization", () => {
 
       fs.writeFileSync(path.join(srcDir, "background.js.map"), "{}", "utf8");
       expect(() => createZipArchive(srcDir, outXpi)).toThrow(/sourcemap/i);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("packages a clean Firefox AMO source archive excluding node_modules and dist directories", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ssn-src-pkg-test-"));
+    try {
+      const extRoot = path.join(tmpDir, "extension");
+      fs.mkdirSync(path.join(extRoot, "src"), { recursive: true });
+      fs.mkdirSync(path.join(extRoot, "public", "models"), { recursive: true });
+      fs.mkdirSync(path.join(extRoot, "scripts"), { recursive: true });
+      fs.mkdirSync(path.join(extRoot, "tests"), { recursive: true });
+      fs.mkdirSync(path.join(extRoot, "node_modules", "pkg"), { recursive: true });
+      fs.mkdirSync(path.join(extRoot, "dist-firefox"), { recursive: true });
+
+      fs.writeFileSync(path.join(tmpDir, "LICENSE"), "MIT\n", "utf8");
+      for (const rootFile of [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tsconfig.json",
+        "vitest.config.ts",
+      ]) {
+        fs.writeFileSync(path.join(extRoot, rootFile), "{}\n", "utf8");
+      }
+      fs.writeFileSync(path.join(extRoot, "src", "index.ts"), "export const x = 1;\n", "utf8");
+      fs.writeFileSync(path.join(extRoot, "scripts", "build.mjs"), "// build\n", "utf8");
+      fs.writeFileSync(path.join(extRoot, "tests", "smoke.test.ts"), "// test\n", "utf8");
+      fs.writeFileSync(path.join(extRoot, "node_modules", "pkg", "index.js"), "ignored", "utf8");
+      fs.writeFileSync(path.join(extRoot, "dist-firefox", "background.js"), "ignored", "utf8");
+
+      const outZip = path.join(tmpDir, "source.zip");
+      expect(() => createFirefoxSourceArchive(extRoot, outZip, "1.3.3")).toThrow(
+        /Missing model file/i
+      );
+
+      for (const modelFile of [
+        "sensevoice_encoder.onnx",
+        "sponsor_head.onnx",
+        "sensevoice_cmvn.json",
+        "sponsor_head_meta.json",
+      ]) {
+        fs.writeFileSync(path.join(extRoot, "public", "models", modelFile), "ok", "utf8");
+      }
+
+      const res = createFirefoxSourceArchive(extRoot, outZip, "1.3.3");
+      expect(res.fileCount).toBe(14);
+      const raw = fs.readFileSync(outZip);
+      expect(raw.includes(Buffer.from("README_BUILD.md", "utf8"))).toBe(true);
+      expect(raw.includes(Buffer.from("LICENSE", "utf8"))).toBe(true);
+      expect(raw.includes(Buffer.from("src/index.ts", "utf8"))).toBe(true);
+      expect(raw.includes(Buffer.from("public/models/sponsor_head.onnx", "utf8"))).toBe(true);
+      expect(raw.includes(Buffer.from("node_modules", "utf8"))).toBe(false);
+      expect(raw.includes(Buffer.from("dist-firefox", "utf8"))).toBe(false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

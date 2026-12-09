@@ -15,6 +15,14 @@ export const POS_FEAT_DIM = 3;
 export const SPONSOR_V2_HZ = 4;
 export const SPONSOR_V2_STEP_SEC = 0.25;
 
+// Dual-gate moving-average plateau rescue + short-segment strictness guard (sponsor @ high-res)
+export const SPONSOR_PLAT_VIDEO_GATE = 0.96;
+export const SPONSOR_PLAT_FRAME_RATIO = 0.82;
+export const SPONSOR_PLAT_MEAN_RATIO = 0.96;
+export const SPONSOR_PLAT_MIN_DUR_SEC = 20.0;
+export const SPONSOR_SHORT_STRICT_MAX_DUR_SEC = 15.0;
+export const SPONSOR_SHORT_STRICT_VIDEO_GATE = 0.97;
+
 export const DEFAULT_MIN_DURATION_SEC: Record<SegmentCategory, number> = {
   sponsor: 6.0,
   selfpromo: 5.0,
@@ -443,7 +451,7 @@ export function decodeSegmentsFromProbs(
       smooth.set(probsCol);
     }
 
-    const rawSpans: Array<[number, number]> = [];
+    let rawSpans: Array<[number, number]> = [];
     let i = 0;
     while (i < tLen) {
       if (smooth[i] >= hiTh) {
@@ -467,6 +475,97 @@ export function decodeSegmentsFromProbs(
       } else {
         i++;
       }
+    }
+
+    // Secondary O(T) moving-average relative sustained-plateau rescue gate (sponsor @ high-res)
+    const platEnabled =
+      cat === "sponsor" &&
+      isHighRes &&
+      (vidProb === null || vidProb >= SPONSOR_PLAT_VIDEO_GATE);
+    if (platEnabled) {
+      const effPlatFrame = hiTh * SPONSOR_PLAT_FRAME_RATIO;
+      const effPlatMean = hiTh * SPONSOR_PLAT_MEAN_RATIO;
+      if (effPlatMean < hiTh) {
+        const w = Math.max(1, Math.round(SPONSOR_PLAT_MIN_DUR_SEC / stepSec));
+        const platSpans: Array<[number, number]> = [];
+        if (tLen >= w) {
+          const cs = new Float64Array(tLen + 1);
+          const bad = effPlatFrame > 0.0 ? new Int32Array(tLen + 1) : null;
+          for (let t = 0; t < tLen; t++) {
+            const v = smooth[t];
+            cs[t + 1] = cs[t] + v;
+            if (bad !== null) {
+              bad[t + 1] = bad[t] + (v < effPlatFrame ? 1 : 0);
+            }
+          }
+          const winSpans: Array<[number, number]> = [];
+          for (let rsI = 0; rsI <= tLen - w; rsI++) {
+            const winMean = (cs[rsI + w] - cs[rsI]) / w;
+            if (
+              winMean >= effPlatMean &&
+              (bad === null || bad[rsI + w] - bad[rsI] === 0)
+            ) {
+              const reI = rsI + w - 1;
+              if (
+                winSpans.length > 0 &&
+                rsI <= winSpans[winSpans.length - 1][1] + 1
+              ) {
+                winSpans[winSpans.length - 1][1] = reI;
+              } else {
+                winSpans.push([rsI, reI]);
+              }
+            }
+          }
+          if (winSpans.length > 0) {
+            const refTh = effPlatFrame > 0.0 ? effPlatFrame : effPlatMean;
+            for (const [rsI, reI] of winSpans) {
+              let spanMax = smooth[rsI];
+              for (let k = rsI + 1; k <= reI; k++) {
+                if (smooth[k] > spanMax) spanMax = smooth[k];
+              }
+              const isRescuedOnly = spanMax < hiTh;
+              const expLoS = isRescuedOnly
+                ? refTh * loRatioStart
+                : Math.min(loThStart, refTh);
+              const expLoE = isRescuedOnly
+                ? refTh * loRatioEnd
+                : Math.min(loThEnd, refTh);
+              let s = rsI;
+              while (s > 0 && smooth[s - 1] >= expLoS) {
+                s--;
+              }
+              let e = reI;
+              while (e + 1 < tLen && smooth[e + 1] >= expLoE) {
+                e++;
+              }
+              platSpans.push([s, e]);
+            }
+          }
+        }
+        if (platSpans.length > 0) {
+          const combined: Array<[number, number]> = [...rawSpans, ...platSpans];
+          combined.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+          const mergedRaw: Array<[number, number]> = [];
+          for (const [s, e] of combined) {
+            if (
+              mergedRaw.length > 0 &&
+              s <= mergedRaw[mergedRaw.length - 1][1] + 1
+            ) {
+              mergedRaw[mergedRaw.length - 1][1] = Math.max(
+                mergedRaw[mergedRaw.length - 1][1],
+                e
+              );
+            } else {
+              mergedRaw.push([s, e]);
+            }
+          }
+          rawSpans = mergedRaw;
+        }
+      }
+    }
+
+    if (rawSpans.length === 0) {
+      continue;
     }
 
     const splitSpans: Array<[number, number]> = [];
@@ -686,7 +785,17 @@ export function decodeSegmentsFromProbs(
         endSec = totalDuration;
       }
 
-      if (endSec - startSec < minDur) {
+      const segDur = endSec - startSec;
+      if (segDur < minDur) {
+        continue;
+      }
+      if (
+        cat === "sponsor" &&
+        isHighRes &&
+        segDur < SPONSOR_SHORT_STRICT_MAX_DUR_SEC &&
+        vidProb !== null &&
+        vidProb < SPONSOR_SHORT_STRICT_VIDEO_GATE
+      ) {
         continue;
       }
 
