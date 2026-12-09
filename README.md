@@ -40,7 +40,7 @@ Evaluated on the frozen **1,249 unseen-creator videos** (zero creator overlap):
 | --- | --- | --- | --- | --- | --- |
 | **`v1.3`** (default) | `34.65 MiB` | **`98.1%` / `84.3%`** | **`0.9068`** (**`0.9108`** peak) | **`0.68%`** | **`0.69s`** (**`94.2%`** mIoU) |
 | `v1.2` (previous) | `34.66 MiB` | `98.2%` / `83.8%` | `0.9043` (`0.9108` peak) | `0.68%` | `0.68s` (`94.1%` mIoU) |
-| **`v1-full`** (70L ref) | `~166 MB` | `97.8%` / `85.0%` | `0.9095` (`@0.88`) | `0.85%` | `0.89s` (`93.7%` mIoU) |
+| **`v1-full`** (70L ref) | `175.3 MiB` | `97.5%` / `84.7%` | `0.9066` (`0.9193` peak) | `1.53%` (`0.17%` @0.90) | `0.71s` (`94.4%` mIoU) |
 
 See [MODEL_CARD.md](MODEL_CARD.md) for full benchmarks, per-category metrics, architecture details, and limitations.
 
