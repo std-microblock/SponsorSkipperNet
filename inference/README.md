@@ -33,7 +33,7 @@ Example output:
 {
   "media": "path/to/video.mp4",
   "duration_sec": 642.5,
-  "model_version": "v1.3",
+  "model_version": "v1.4",
   "sponsor_threshold": 0.85,
   "segments": [
     {

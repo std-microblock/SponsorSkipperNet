@@ -61,16 +61,16 @@ describe("i18n catalogs and helpers", () => {
     expect(t("tabCurrentMedia")).toBe("Current Media");
     expect(t("segmentsHeaderTitle", [3])).toBe("Detected Segments (3)");
     expect(formatSegmentReason("Local AI confidence 94%")).toBe("Local AI confidence 94%");
-    expect(formatBuiltinHeadName("Built-in SponsorSkipperNet v1.3 (PR-AUC 94.3%)")).toBe(
-      "Built-in SponsorSkipperNet v1.3 (PR-AUC 94.3%)"
+    expect(formatBuiltinHeadName("Built-in SponsorSkipperNet v1.4 (PR-AUC 94.2%)")).toBe(
+      "Built-in SponsorSkipperNet v1.4 (PR-AUC 94.2%)"
     );
 
     setUiLanguage("zh_CN");
     expect(t("tabCurrentMedia")).toBe("当前媒体");
     expect(t("segmentsHeaderTitle", [3])).toBe("检测到的片段 (3)");
     expect(formatSegmentReason("Local AI confidence 94%")).toBe("本地 AI 置信度 94%");
-    expect(formatBuiltinHeadName("Built-in SponsorSkipperNet v1.3 (PR-AUC 94.3%)")).toBe(
-      "内置 SponsorSkipperNet v1.3 (PR-AUC 94.3%)"
+    expect(formatBuiltinHeadName("Built-in SponsorSkipperNet v1.4 (PR-AUC 94.2%)")).toBe(
+      "内置 SponsorSkipperNet v1.4 (PR-AUC 94.2%)"
     );
 
     for (const cat of MODEL_CATEGORIES) {
