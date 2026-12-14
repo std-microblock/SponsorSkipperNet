@@ -506,7 +506,7 @@ async function getCurrentHeadInfo(): Promise<CustomHeadInfo> {
   }
   return {
     isCustom: false,
-    name: "Built-in SponsorSkipperNet v1.4",
+    name: "Built-in SponsorSkipperNet v1.5",
     sizeBytes: 0,
     updatedAt: 0,
   };

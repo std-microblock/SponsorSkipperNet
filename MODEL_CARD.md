@@ -23,11 +23,59 @@ metrics:
   - recall
   - pr_auc
 model-index:
+  - name: SponsorSkipperNet-v1.5
+    results:
+      - task:
+          type: temporal-action-localization
+          name: Pure-Audio Sponsor Segment Localization (Default Shipped v1.5)
+        dataset:
+          name: Unseen-Creator Held-Out Online Video Audio Benchmark
+          type: creator-disjoint-validation
+          split: validation (1,249 frozen videos, 0 creator overlap)
+        metrics:
+          - name: Sponsor Frame PR-AUC
+            type: pr_auc
+            value: 0.9448
+          - name: Sponsor Peak Segment F1 @ IoU>=0.5
+            type: f1
+            value: 0.9183
+          - name: Sponsor Segment F1 @ IoU>=0.5 (default th=0.85)
+            type: f1
+            value: 0.9182
+          - name: Sponsor Segment Precision @ IoU>=0.5 (th=0.85)
+            type: precision
+            value: 0.9784
+          - name: Sponsor Segment Recall @ IoU>=0.5 (th=0.85)
+            type: recall
+            value: 0.8649
+          - name: Sponsor Mean IoU (matched TP, th=0.85)
+            type: mean_iou
+            value: 0.9399
+          - name: Ad-Free False Positive Rate (th=0.85)
+            type: fpr
+            value: 0.0136
+      - task:
+          type: temporal-action-localization
+          name: Loud-BGM (3-8 dB SNR) Continuous Stress Benchmark (Default Shipped v1.5)
+        dataset:
+          name: Unseen-Creator Held-Out Continuous Loud-BGM Audio Benchmark
+          type: creator-disjoint-validation
+          split: validation (300 frozen videos, 3-8 dB continuous real BGM)
+        metrics:
+          - name: Sponsor Frame PR-AUC
+            type: pr_auc
+            value: 0.9615
+          - name: Sponsor Segment F1 @ IoU>=0.5 (default th=0.85)
+            type: f1
+            value: 0.9383
+          - name: Sponsor Segment Recall @ IoU>=0.5 (th=0.85)
+            type: recall
+            value: 0.8994
   - name: SponsorSkipperNet-v1.4
     results:
       - task:
           type: temporal-action-localization
-          name: Pure-Audio Sponsor Segment Localization (Default Shipped v1.4)
+          name: Pure-Audio Sponsor Segment Localization (Previous Shipped v1.4)
         dataset:
           name: Unseen-Creator Held-Out Online Video Audio Benchmark
           type: creator-disjoint-validation
@@ -115,16 +163,19 @@ model-index:
             value: 0.0153
 ---
 
-# Model Card: SponsorSkipperNet v1.4
+# Model Card: SponsorSkipperNet v1.5
 
 ## 1. Model Summary
 
-**SponsorSkipperNet v1.4** is a compact, **pure-audio** temporal segment localization system that detects in-video sponsor reads, self-promotions, interaction reminders, intros, and outros directly from raw audio — without ASR transcripts, video frames, metadata scraping, or cloud APIs.
+**SponsorSkipperNet v1.5** is a compact, **pure-audio** temporal segment localization system that detects in-video sponsor reads, self-promotions, interaction reminders, intros, and outros directly from raw audio — without ASR transcripts, video frames, metadata scraping, or cloud APIs.
 
-The default shipped **`v1.4`** release pairs a **14-layer mixed Q4/Q8 SenseVoice audio encoder** (`28.85 MiB` `MatMulNBits`) with a **4.0 Hz temporal localization head** (`6.27 MiB` mixed Q4/Q8 `MatMulNBits`, calibrated temperature `T = 2.0`, default `th=0.85`), totaling **`35.15 MiB`** in weights.
+The default shipped **`v1.5`** release pairs an upgraded **14-layer mixed Q4/Q8 SenseVoice audio encoder** (`32.28 MiB` `MatMulNBits`: `enc0 Q8 + Q4 b32 + top-3 tp_encoders Q8 b128`, distilled with full-vocab CTC KL, LayerNorm intermediate alignment, non-blank feature boosting, bounded Bernoulli task-KD, and a 2,500-clip real BGM/SFX bank) with a **4.0 Hz temporal localization head** (`6.27 MiB` mixed Q4/Q8 `MatMulNBits` with a 1 Hz `raw_to_bottleneck` semantic side-branch trained on clean + 10k loud-BGM dual-mmap features, calibrated temperature `T = 2.0`, default `th=0.85`), totaling **`38.58 MiB`** in weights.
 
-On the frozen **1,249-video unseen-creator benchmark** (zero creator overlap between train and validation):
-- **Shipped `v1.4` (`35.15 MiB` total weights)**: **0.9418 Sponsor Frame PR-AUC**, **0.9180 Peak Segment F1 @ IoU ≥ 0.5** (`P=97.1% / R=87.0%`), **0.9144 F1** at default `th=0.85` (**`98.58%`** precision, **`85.27%`** recall, **`0.9389`** mean IoU, **`0.85%`** ad-free FPR, **`0.00%`** hard-neg FPR, `3.30s` start MAE / `1.35s` median, `0.81s` end MAE); `@0.80` reaches **`0.9145`** F1 (`86.08%` recall, `1.86%` ad-free FPR).
+On the frozen **1,249-video unseen-creator benchmark** (zero creator overlap between train and validation) and the **300-video continuous loud-BGM (3–8 dB SNR) stress benchmark**:
+- **Shipped `v1.5` (`38.58 MiB` total weights)**:
+  - **Clean Frozen-1249**: **`0.9448` Sponsor Frame PR-AUC**, **`0.9183` Peak Segment F1 @ IoU ≥ 0.5** (`@0.80`), **`0.9182` F1** at default `th=0.85` (**`97.84%`** precision, **`86.49%`** recall [`+1.22%` vs `v1.4`], **`0.9399`** mean IoU, **`1.36%`** ad-free FPR, `2.99s` start MAE [`-0.31s`] / `1.27s` median, `0.78s` end MAE); `@0.80` reaches **`0.9183`** F1 (`86.63%` recall, `1.53%` ad-free FPR).
+  - **Loud-BGM Frozen-300 (3–8 dB continuous)**: **`0.9615` PR-AUC** (`+1.96%`), **`0.9383` F1** at default `th=0.85` (**`+4.73%`** vs `v1.4`'s `0.8910`; **`98.06%`** precision, **`89.94%`** recall [`+7.69%`, `-43%` missed ads], **`0.00%`** hard-neg FPR, `0.69s` end MAE).
+- **Previous `v1.4` (`35.15 MiB` total weights)**: `0.9418` Clean PR-AUC, `0.9180` Peak F1, `0.9144` Clean F1 @ `th=0.85` (`98.58%` P, `85.27%` R, `0.9389` mIoU, `0.85%` AF FPR, `3.30s` start MAE, `0.81s` end MAE); Loud-BGM Frozen-300 `0.9419` PR-AUC / `0.8910` F1 (`82.25%` R).
 - **Previous `v1.3` (`34.65 MiB` total weights)**: `0.9427` PR-AUC, `0.9108` Peak F1, `0.9068` F1 @ `th=0.85` (`98.10%` P, `84.31%` R, `0.9424` mIoU, `0.68%` AF FPR, `2.08%` hard-neg FPR, `3.04s` start MAE, `0.69s` end MAE).
 - **High-Accuracy Reference `v1-full` (`175.26 MiB` weights, 70-layer backbone)**: **`0.9511`** PR-AUC, **`0.9193`** Peak F1 @ IoU ≥ 0.5 (`@0.58`), `0.9066` F1 at default `th=0.85` (`97.49%` precision, `84.72%` recall, `0.9442` mean IoU, `1.53%` ad-free FPR, `0.71s` end MAE; strict `th=0.90` reaches **`0.17%`** ad-free FPR / **`0.00%`** hard-neg FPR; Full-5664 **`0.9543`** PR-AUC / **`0.8985`** Peak F1).
 
@@ -134,15 +185,15 @@ On the frozen **1,249-video unseen-creator benchmark** (zero creator overlap bet
 
 ### Specifications
 
-| Property | Shipped `v1.4` (Default) | Reference `v1-full` |
+| Property | Shipped `v1.5` (Default) | Reference `v1-full` |
 | --- | --- | --- |
-| **Model Name** | `SponsorSkipperNet-v1.4` | `SponsorSkipperNet-v1-Full` |
-| **Audio Backbone** | 14-layer SenseVoice SANM encoder (`44.3M` params, mixed Q4/Q8) | 70-layer SenseVoice-Small encoder (`221.1M` params) |
-| **Localization Head** | 4.0 Hz 1D U-Net + 5L SwiGLU RoPE Conformer + semantic side-branch + ActionFormer offsets (`d_model=256`, `7.55M` params) | 4.0 Hz 1D U-Net + 6L SwiGLU RoPE Conformer + ActionFormer offsets (`d_model=384`, `19.39M` params) |
+| **Model Name** | `SponsorSkipperNet-v1.5` | `SponsorSkipperNet-v1-Full` |
+| **Audio Backbone** | 14-layer SenseVoice SANM encoder (`44.3M` params, `enc0 Q8 + Q4 b32 + tp Q8 b128`) | 70-layer SenseVoice-Small encoder (`221.1M` params) |
+| **Localization Head** | 4.0 Hz 1D U-Net + 5L SwiGLU RoPE Conformer + 1 Hz `raw_to_bottleneck` semantic side-branch + ActionFormer offsets (`d_model=256`, `7.55M` params) | 4.0 Hz 1D U-Net + 6L SwiGLU RoPE Conformer + ActionFormer offsets (`d_model=384`, `19.39M` params) |
 | **Temporal Resolution** | `4.0 Hz` (`0.25s` per step) / `1.0 Hz` global reasoning bottleneck | `4.0 Hz` (`0.25s` per step) / `1.0 Hz` global reasoning bottleneck |
 | **Output Categories (5)** | `sponsor`, `selfpromo`, `interaction`, `intro`, `outro` | `sponsor`, `selfpromo`, `interaction`, `intro`, `outro` |
 | **Default Operating Threshold** | `0.85` (`T = 2.0` baked into ONNX) | `0.85` (`T = 2.5` baked into ONNX) |
-| **Quantized Weight Size** | **`35.15 MiB`** (`28.85 MiB` Q4/Q8 enc + `6.27 MiB` Q4/Q8 head) | `175.26 MiB` (`136.01 MiB` Q4 b32 enc + `39.22 MiB` FP16 head) |
+| **Quantized Weight Size** | **`38.58 MiB`** (`32.28 MiB` Q4/Q8 enc + `6.27 MiB` Q4/Q8 head) | `175.26 MiB` (`136.01 MiB` Q4 b32 enc + `39.22 MiB` FP16 head) |
 | **License** | MIT | MIT |
 
 ### End-to-End Architecture
@@ -213,17 +264,17 @@ All model versions share the exact same ONNX tensor contract:
 
 ## 5. Training & Distillation Procedure
 
-1. **Encoder Distillation (`SenseVoice-Lite-14L`)**: Distilled from the 70-layer SenseVoice-Small teacher over 40,000 videos using **Stage-2 Bit-Exact Mixed-QAT Triple-KD**:
-   - Exact ONNX Runtime `MatMulNBits` symmetric signed-max STE quantization (`Q4 b64` on `encoders0+encoders`, `Q8 b128` on top-3 `tp_encoders`), achieving **`1.0000`** real-audio parity between PyTorch and ONNX Runtime;
-   - Relaxed intermediate layer constraint (`0.35`) paired with 60 ms + 4.0 Hz + 1.0 Hz pooled alignment and 10-channel symmetric boundary-contrast alignment;
-   - Boosted non-blank top-64 sparse 25,055-token CTC logit KL distillation (`67.3%` lexical match) and 70L Super-Teacher task-KD with hard-negative oversampling.
-2. **Head Training (`SponsorSkipperNet v1.3`)**: Trained on **~41.7k community-annotated videos** with bit-faithful quantized 14L features, featuring:
-   - Offline **60 ms CTC soft-implant and tail-ad mining**, **false-negative denoising**, and **CTA masking** to clean noisy community labels and sharpen boundary targets;
-   - **Streaming right-edge crop augmentation**, creator-balanced length-bucketed sampling, and Ad-Splice CutMix for robust partial-window online inference;
-   - Multi-task loss: Quality Focal Loss + OHEM + **negative peak-FP suppression BCE** + pre-ad lead-in guard + short-ad boost + Soft 1D Dice + Gaussian boundary focal loss + asymmetric start-weighted ActionFormer DIoU/Smooth-L1 offsets + video-level presence BCE + 70L teacher ensemble KD.
-3. **Bit-Exact Q4-QAT Hybrid Soup, Calibration & Decoder**:
-   - Bit-exact ORT `Q4 b32` STE QAT cooldown + Stage-1/QAT 50/50 hybrid weight averaging (`zero` inference overhead);
-   - Post-hoc temperature calibration (`T = 2.0`) baked into `sponsor_head.onnx`, paired with an **O(T) moving-average dual-gate + short-segment guard** post-processing decoder so user thresholds map cleanly across `[0.85, 0.90]`.
+1. **Encoder Distillation (`SenseVoice-Lite-14L v1.5`)**: Distilled from the 70-layer SenseVoice-Small teacher using **Bit-Exact Mixed-QAT Full-Vocab Distillation** with a **2,500-clip real train-only BGM & gameplay-SFX bank** (speed/pitch jitter + 20% dual-layer BGM/SFX mixing):
+   - Upgraded ONNX Runtime `MatMulNBits` symmetric signed-max STE quantization (`enc0` Q8 `b128`, middle 10 layers Q4 `b32`, top-3 `tp_encoders` Q8 `b128`), achieving **`0.9992`** end-to-end ONNX cosine parity;
+   - Parameter-free LayerNorm before intermediate tap cosine alignment (fixing DC-bias shift across `tp_norm`) paired with 60 ms + 4.0 Hz + 1.0 Hz pooled alignment and `2.5×` non-blank lexical-frame feature weighting;
+   - Exact **full 25,055-token CTC partition KL** + `T=1.0` sharp top-1 CE (eliminating out-of-top-64 unpenalized hallucinations; **`73.4%`** clean / **`62.2%`** loud-BGM non-blank CTC match, `+8.0%` / `+12.9%` over `v1.2`), plus bounded **Bernoulli probability KL** 70L teacher task-KD.
+2. **Head Training (`SponsorSkipperNet v1.5`)**: Trained on **~41.7k clean + 10k stratified loud-BGM (`1.5–11 dB`) dual-mmap** bit-faithful quantized 14L features (~21% real loud-BGM swap per epoch, paired with clean 70L teacher soft targets and semantic embeddings):
+   - 1 Hz **`raw_to_bottleneck` SemanticSideBranch** (49s global context receptive field) with elevated `--peak-fp-weight 0.25` and `--selfpromo-neg-weight 2.5` to prevent cross-category false positives;
+   - Full-video label denoising, streaming right-edge crop augmentation, creator-balanced length-bucketed sampling, and Ad-Splice CutMix;
+   - Multi-task loss: Quality Focal Loss + OHEM + negative peak-FP suppression BCE + pre-ad lead-in guard + short-ad boost + Soft 1D Dice + Gaussian boundary focal loss + ActionFormer DIoU/Smooth-L1 offsets + video-level presence BCE + 70L teacher KD.
+3. **Bit-Exact Q4/Q8 QAT Soup, Calibration & Decoder**:
+   - Bit-exact ORT `Q4 b32` (backbone) + `Q8 b64` (output heads) STE QAT with 2-way final epoch soup (`zero` inference overhead);
+   - Post-hoc temperature calibration (`T = 2.0`) baked into `sponsor_head.onnx`, paired with an **O(T) moving-average dual-gate + short-segment guard** post-processing decoder so user thresholds map cleanly across `[0.80, 0.90]`.
 
 ---
 
@@ -233,15 +284,26 @@ All primary metrics below are measured on the **1,249-video frozen unseen-creato
 
 ### Sponsor Localization Operating Points
 
-#### Shipped Default: `SponsorSkipperNet v1.4` (`35.15 MiB` Total Weights, `5×` Faster)
+#### Shipped Default: `SponsorSkipperNet v1.5` (`38.58 MiB` Total Weights, `5×` Fewer Layers than 70L)
+
+| Benchmark / Operating Point | Threshold | IoU | F1 | Precision | Recall | Mean IoU | Ad-Free FPR | Hard-Neg FPR | Start MAE (Med) | End MAE |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Clean-1249 Peak / High Recall** | `0.80` | `≥ 0.5` | **`0.9183`** | `97.69%` | **`86.63%`** | `0.9398` | `1.53%` | `2.08%` | **`2.96s`** (`1.15s`) | `0.78s` |
+| **Clean-1249 Default (Recommended)** | `0.85` | `≥ 0.5` | **`0.9182`** | **`97.84%`** | **`86.49%`** | **`0.9399`** | **`1.36%`** | `2.08%` | `2.99s` (`1.27s`) | **`0.78s`** |
+| **Loud-BGM 300 (3–8 dB Continuous)** | `0.85` | `≥ 0.5` | **`0.9383`** | **`98.06%`** | **`89.94%`** | `0.9329` | `2.11%` | **`0.00%`** | `3.66s` (`1.63s`) | **`0.69s`** |
+
+- **Overall `v1.5` Sponsor Frame PR-AUC**: **`0.9448`** on Clean Frozen-1249 (`+0.30%` vs `v1.4`) and **`0.9615`** on Loud-BGM Frozen-300 (`+1.96%` vs `v1.4`). Under 3–8 dB continuous BGM, `v1.5` improves F1 by **`+0.0473`** (`0.8910 → 0.9383`) and cuts missed ads by **`43%`** (`30 → 17` FN).
+
+#### Previous Release: `SponsorSkipperNet v1.4` (`35.15 MiB` Total Weights)
 
 | Operating Point | Threshold | IoU | F1 | Precision | Recall | Mean IoU | Ad-Free FPR | Hard-Neg FPR | Start MAE (Med) | End MAE |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Peak F1** | — | `≥ 0.5` | **`0.9180`** | `97.11%` | **`87.04%`** | `0.9381` | `2.20%` | `2.08%` | `3.23s` (`1.24s`) | `0.83s` |
-| **High Recall** | `0.80` | `≥ 0.5` | **`0.9145`** | `97.53%` | **`86.08%`** | `0.9385` | `1.86%` | **`0.00%`** | `3.27s` (`1.31s`) | `0.82s` |
-| **Default (Recommended)** | `0.85` | `≥ 0.5` | **`0.9144`** | **`98.58%`** | **`85.27%`** | `0.9389` | **`0.85%`** | **`0.00%`** | `3.30s` (`1.35s`) | `0.81s` |
+| **Peak F1** | — | `≥ 0.5` | `0.9180` | `97.11%` | `87.04%` | `0.9381` | `2.20%` | `2.08%` | `3.23s` (`1.24s`) | `0.83s` |
+| **High Recall** | `0.80` | `≥ 0.5` | `0.9145` | `97.53%` | `86.08%` | `0.9385` | `1.86%` | `0.00%` | `3.27s` (`1.31s`) | `0.82s` |
+| **Default** | `0.85` | `≥ 0.5` | `0.9144` | `98.58%` | `85.27%` | `0.9389` | `0.85%` | `0.00%` | `3.30s` (`1.35s`) | `0.81s` |
+| **Loud-BGM 300 (3–8 dB)** | `0.85` | `≥ 0.5` | `0.8910` | `97.20%` | `82.25%` | — | — | — | — | — |
 
-- **Overall `v1.4` Sponsor Frame PR-AUC**: **`0.9418`** on Frozen-1249 (real-audio end-to-end Q4/Q8 parity; `@0.85` F1 **`0.9144`** vs `v1.3` real-audio `0.9033`, Recall **`85.27%`**, Hard-Neg FPR **`0.00%`**).
+- **Overall `v1.4` Sponsor Frame PR-AUC**: `0.9418` on Clean Frozen-1249 (`0.9419` on Loud-BGM Frozen-300).
 
 #### Previous Release: `SponsorSkipperNet v1.3` (`34.65 MiB` Total Weights)
 
@@ -269,7 +331,7 @@ All primary metrics below are measured on the **1,249-video frozen unseen-creato
 
 | Category | `v1.3` Frame PR-AUC | `v1-full` Frame PR-AUC | Default Action |
 | --- | :---: | :---: | :---: |
-| **`sponsor`** | **`0.9427`** (`v1.4`: `0.9418`) | **`0.9511`** (Full-5664 **`0.9543`**) | Auto Skip |
+| **`sponsor`** | **`0.9448`** (`v1.4`: `0.9418`, `v1.3`: `0.9427`) | **`0.9511`** (Full-5664 **`0.9543`**) | Auto Skip |
 | `intro` | `0.6060` | **`0.6602`** | Manual Prompt |
 | `selfpromo` | **`0.4508`** | `0.3989` | Manual Prompt |
 | `interaction` | `0.2256` | **`0.2386`** | Manual Prompt |
@@ -287,7 +349,8 @@ Verified end-to-end on real unseen-creator raw audio files (including short `< 2
 | **FP32 Reference (70L)** | `885.98 MB` | `77.86 MB` | `963.8 MB` | `1.000` | `0.9511` / `0.9066` (`0.9193` peak) | `1.53%` (`0.17%` @0.90) | Reference |
 | **`v1-full` Q4 (`b32`) + FP16 Head (70L)** | `136.01 MiB` | `39.22 MiB` | `175.26 MiB` | `0.967` | **`0.9511`** / `0.9066` (**`0.9193`** peak) | `1.53%` (`0.17%` @0.90) | Reference (`v1.4.0+` Release) |
 | **`v1.3` Mixed Q4(`b64`)+TP-Q8(`b128`) + 5L SwiGLU Q4 Head (14L)** | `28.85 MiB` | `5.76 MiB` | `34.65 MiB` | `1.0000` | `0.9427` / `0.9068` (`0.9108` peak) | `0.68%` | Previous (`v1.4.0`) |
-| **Shipped `v1.4` Mixed Q4(`b64`)+TP-Q8(`b128`) + 5L SwiGLU Q4/Q8 Head (14L)** | **`28.85 MiB`** | **`6.27 MiB`** | **`35.15 MiB`** | **`0.9995`** | **`0.9418` / `0.9144` (`0.9180` peak)** | **`0.85%`** | **Shipped Default (`v1.4.1+`)** |
+| **`v1.4` Mixed Q4(`b64`)+TP-Q8(`b128`) + 5L SwiGLU Q4/Q8 Head (14L)** | `28.85 MiB` | `6.27 MiB` | `35.15 MiB` | `0.9995` | `0.9418` / `0.9144` (`0.9180` peak) | `0.85%` | Previous (`v1.4.1`) |
+| **Shipped `v1.5` `enc0-Q8`+Q4(`b32`)+TP-Q8(`b128`) + 1Hz-Sem Q4/Q8 Head (14L)** | **`32.28 MiB`** | **`6.27 MiB`** | **`38.58 MiB`** | **`0.9992`** | **`0.9448` / `0.9182` (`0.9183` peak)** | **`1.36%`** | **Shipped Default (`v1.5.0+`)** |
 
 ---
 
@@ -314,7 +377,7 @@ Verified end-to-end on real unseen-creator raw audio files (including short `< 2
   title   = {SponsorSkipperNet: Local Pure-Audio Neural Sponsor Localization},
   author  = {SponsorSkipperNet Contributors},
   year    = {2026},
-  version = {1.3},
+  version = {1.5},
   license = {MIT}
 }
 ```

@@ -8,7 +8,7 @@ Local pure-audio temporal segment localization model & browser extension for mar
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/cecpbeibjcpokpganffkkjbmbbipdieg?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white&color=4285F4)](https://chromewebstore.google.com/detail/sponsorskippernet/cecpbeibjcpokpganffkkjbmbbipdieg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0ea5e9.svg)](LICENSE)
-[![Model: v1.4 (35.2 MiB)](https://img.shields.io/badge/Model-v1.4%20(35.2%20MiB)-10b981.svg)](MODEL_CARD.md)
+[![Model: v1.5 (38.6 MiB)](https://img.shields.io/badge/Model-v1.5%20(38.6%20MiB)-10b981.svg)](MODEL_CARD.md)
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -32,15 +32,15 @@ All inference runs locally on your device without external APIs or crowdsourced 
 
 ## Models & Benchmarks
 
-The extension bundles **`v1.4`**, a compact pure-audio model (`35.15 MiB` weights) designed for high recall, low false positives, and sharp boundaries.
+The extension bundles **`v1.5`**, a compact pure-audio model (`38.58 MiB` weights) with upgraded mixed-precision distillation and loud-BGM / gameplay-audio robustness.
 
-Evaluated on the frozen **1,249 unseen-creator videos** (zero creator overlap):
+Evaluated on the frozen **1,249 unseen-creator videos** (zero creator overlap) and the **300-video continuous loud-BGM (3–8 dB SNR) stress benchmark**:
 
-| Variant | Weight Size | Sponsor Precision / Recall | Segment F1 (`th=0.85`) | Ad-Free FPR | End-Boundary Error |
-| --- | --- | --- | --- | --- | --- |
-| **`v1.4`** (default) | `35.15 MiB` | **`98.6%` / `85.3%`** | **`0.9144`** (**`0.9180`** peak) | **`0.85%`** | `0.81s` (`93.9%` mIoU) |
-| `v1.3` (previous) | `34.65 MiB` | `98.1%` / `84.3%` | `0.9068` (`0.9108` peak) | `0.68%` | `0.69s` (`94.2%` mIoU) |
-| **`v1-full`** (70L ref) | `175.3 MiB` | `97.5%` / `84.7%` | `0.9066` (`0.9193` peak) | `1.53%` (`0.17%` @0.90) | `0.71s` (`94.4%` mIoU) |
+| Variant | Weight Size | Clean Precision / Recall | Clean F1 (`th=0.85`) | Loud-BGM F1 (`3–8 dB`) | Ad-Free FPR | End-Boundary Error |
+| --- | --- | --- | --- | --- | --- | --- |
+| **`v1.5`** (default) | `38.58 MiB` | **`97.8%` / `86.5%`** | **`0.9182`** (**`0.9183`** peak) | **`0.9383`** (**`89.9%`** R) | `1.36%` | `0.78s` (`94.0%` mIoU) |
+| `v1.4` (previous) | `35.15 MiB` | `98.6%` / `85.3%` | `0.9144` (`0.9180` peak) | `0.8910` (`82.3%` R) | **`0.85%`** | `0.81s` (`93.9%` mIoU) |
+| **`v1-full`** (70L ref) | `175.3 MiB` | `97.5%` / `84.7%` | `0.9066` (`0.9193` peak) | — | `1.53%` (`0.17%` @0.90) | `0.71s` (`94.4%` mIoU) |
 
 See [MODEL_CARD.md](MODEL_CARD.md) for full benchmarks, per-category metrics, architecture details, and limitations.
 
