@@ -8,7 +8,7 @@ Local pure-audio temporal segment localization model & browser extension for mar
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/cecpbeibjcpokpganffkkjbmbbipdieg?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white&color=4285F4)](https://chromewebstore.google.com/detail/sponsorskippernet/cecpbeibjcpokpganffkkjbmbbipdieg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0ea5e9.svg)](LICENSE)
-[![Model: v1.5 (38.6 MiB)](https://img.shields.io/badge/Model-v1.5%20(38.6%20MiB)-10b981.svg)](MODEL_CARD.md)
+[![Model: v1.6 (38.6 MiB)](https://img.shields.io/badge/Model-v1.6%20(38.6%20MiB)-10b981.svg)](MODEL_CARD.md)
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -32,15 +32,14 @@ All inference runs locally on your device without external APIs or crowdsourced 
 
 ## Models & Benchmarks
 
-The extension bundles **`v1.5`**, a compact pure-audio model (`38.58 MiB` weights) with upgraded mixed-precision distillation and loud-BGM / gameplay-audio robustness.
+The extension bundles **`v1.6`**, a compact pure-audio model (`38.58 MiB` weights, 100% drop-in compatible with `v1.5`) trained on LLM-audited Gold v2 labels with a refreshed 70L teacher and 12-checkpoint Q4-QAT hybrid soup — bringing major recall gains on short, multi-segment, and tail sponsor reads alongside lower ad-free false positives.
 
-Evaluated on the frozen **1,249 unseen-creator videos** (zero creator overlap) and the **300-video continuous loud-BGM (3–8 dB SNR) stress benchmark**:
+Starting with `v1.6`, primary metrics are reported on our **3-pass LLM-audited Gold v3 creator-disjoint benchmarks** (zero creator overlap, `th=0.85`, `IoU ≥ 0.5`; `v1.6` measured with the deployed ONNX Q4/Q8 head vs `v1.5` PyTorch baseline):
 
-| Variant | Weight Size | Clean Precision / Recall | Clean F1 (`th=0.85`) | Loud-BGM F1 (`3–8 dB`) | Ad-Free FPR | End-Boundary Error |
-| --- | --- | --- | --- | --- | --- | --- |
-| **`v1.5`** (default) | `38.58 MiB` | **`97.8%` / `86.5%`** | **`0.9182`** (**`0.9183`** peak) | **`0.9383`** (**`89.9%`** R) | `1.36%` | `0.78s` (`94.0%` mIoU) |
-| `v1.4` (previous) | `35.15 MiB` | `98.6%` / `85.3%` | `0.9144` (`0.9180` peak) | `0.8910` (`82.3%` R) | **`0.85%`** | `0.81s` (`93.9%` mIoU) |
-| **`v1-full`** (70L ref) | `175.3 MiB` | `97.5%` / `84.7%` | `0.9066` (`0.9193` peak) | — | `1.53%` (`0.17%` @0.90) | `0.71s` (`94.4%` mIoU) |
+| Variant | Weight Size | Bench-Normal v1 (`1,448` gold)<br>F1 (P / R) | Ad-Free FPR<br>(Normal) | Bench-Hard v1 (`678` gold)<br>F1 (P / R) | Loud-BGM-250 (`3–8 dB`)<br>F1 |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **`v1.6`** (default) | `38.58 MiB` | **`0.9051`** (`97.4%` / **`84.6%`**) | **`1.02%`** | **`0.7520`** (`87.7%` / **`65.8%`**) | **`0.8986`** |
+| `v1.5` (previous) | `38.58 MiB` | `0.8987` (**`98.4%`** / `82.7%`) | `1.28%` | `0.7126` (**`90.1%`** / `58.9%`) | `0.8895` |
 
 See [MODEL_CARD.md](MODEL_CARD.md) for full benchmarks, per-category metrics, architecture details, and limitations.
 

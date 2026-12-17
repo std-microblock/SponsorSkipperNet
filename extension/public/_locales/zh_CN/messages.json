@@ -414,7 +414,7 @@
     "message": "检测头模型"
   },
   "headBuiltinDefault": {
-    "message": "内置 SponsorSkipperNet v1.5"
+    "message": "内置 SponsorSkipperNet v1.6"
   },
   "headBuiltinPrefix": {
     "message": "内置 "

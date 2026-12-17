@@ -101,17 +101,18 @@ jobs:
             Local, audio-only sponsor segment detection for Chrome, Firefox, and CLI.
 
             ### Highlights
-            - **Model `v1.5` (`38.58 MiB`)**: Upgraded 14-layer mixed Q4/Q8 SenseVoice audio encoder (`32.28 MiB`, `enc0 Q8 + Q4 b32 + top-3 tp_encoders Q8 b128`, distilled with full-vocab CTC KL, LayerNorm intermediate alignment, non-blank feature boosting, bounded Bernoulli task-KD, and a 2,500-clip real BGM/SFX bank) paired with a 4.0 Hz 5-layer SwiGLU RoPE Conformer + 1 Hz `raw_to_bottleneck` semantic side-branch head (`6.27 MiB` mixed Q4/Q8 `MatMulNBits`, trained with dual-mmap clean + 10k loud-BGM features and 70L teacher KD, calibrated `T=2.0`, default `th=0.85`). Complete extension archive remains well under the 60 MB budget (~42 MiB).
-            - **Benchmarks**:
-              - **Frozen-1249 Clean (zero creator overlap)**: Sponsor PR-AUC **`0.9448`**, Peak Segment F1 @ IoU ≥ 0.5 **`0.9183`** (`@0.80`), Default `@0.85` F1 **`0.9182`** (`+0.38%` vs `v1.4`; Precision **`97.84%`**, Recall **`86.49%`** [`+1.22%`], Mean IoU **`0.9399`**, Ad-Free FPR **`1.36%`**, Start MAE **`2.99s`** [`-0.31s`], End MAE **`0.78s`**).
-              - **Frozen-300 Continuous Loud-BGM (3–8 dB SNR)**: Sponsor PR-AUC **`0.9615`** (`+1.96%`), Default `@0.85` F1 **`0.9383`** (**`+4.73%`** vs `v1.4`'s `0.8910`; Precision **`98.06%`**, Recall **`89.94%`** [`+7.69%`, `-43%` missed segments], Hard-Neg FPR **`0.00%`**, End MAE **`0.69s`**).
+            - **Model `v1.6` (`38.58 MiB`, 100% drop-in compatible)**: Pairs the existing 14-layer mixed Q4/Q8 SenseVoice audio encoder (`32.28 MiB`, unchanged from `v1.5`) with a retrained `SponsorSkipperNet v1.6` localization head (`6.27 MiB` mixed Q4/Q8 `MatMulNBits`, identical byte size & tensor contract, calibrated `T=1.35`, default `th=0.85`). Trained on **33.7k LLM-audited Gold v2 videos** (`4,722` refined boundaries, `+1,759` recovered ads, `33,958` mined decoy hard-negative spans, `18,037` CTA-masked segments, and `Qwen3-Embedding-0.6B` semantic shift alignment) with a refreshed 70L teacher and a **12-checkpoint multi-trajectory hybrid soup + bit-exact Q4 STE QAT**. Complete extension archive remains ~42 MiB (well under the 60 MB budget).
+            - **Benchmarks (New 3-Pass LLM-Audited Gold v3, Zero Creator Overlap, `th=0.85`, `IoU ≥ 0.5`, ONNX Q4/Q8 vs `v1.5` baseline)**:
+              - **Bench-Normal v1 (`1,448` gold random videos)**: PR-AUC **`0.9732`** (`+0.0047`), F1 **`0.9051`** (`+0.0064` vs `0.8987`; Precision `97.38%`, Recall **`84.56%`** [`+1.86%`], Mean IoU `0.935`, Ad-Free FPR **`1.02%`** [down from `1.28%`], Start MAE **`2.38s`** / med **`0.85s`**, End MAE `0.79s`). Major recall gains on multi-ad (`41% → 50%`), short `<15s` (`27% → 41%`), and tail (`31% → 51%`) segments.
+              - **Bench-Hard v1 (`678` gold hard videos)**: PR-AUC **`0.8859`** (`+0.0141`), F1 **`0.7520`** (**`+0.0394`** vs `0.7126`; Precision `87.70%`, Recall **`65.82%`** [`+6.88%`], Hard-Neg FPR **`1.02%`** [halved from `2.04%`], Start MAE **`5.61s`** [`-1.07s`], End MAE **`1.56s`** [`-0.43s`]; Ad-Free FPR `7.02%` vs `6.02%`).
+              - **Loud-BGM-250 v1 (`250` gold, 3–8 dB continuous SNR)**: PR-AUC **`0.9623`** (`+0.0060`), F1 **`0.8986`** (`+0.0091` vs `0.8895`; Precision `97.48%`, Recall **`83.33%`**, Ad-Free FPR `1.27%`, End MAE `0.97s`).
             - **100% Local**: Runs on-device via ONNX Runtime WebGPU / WASM with zero cloud calls.
-            - See [`MODEL_CARD.md`](./MODEL_CARD.md) for full benchmarks and architecture details.
+            - See [`MODEL_CARD.md`](./MODEL_CARD.md) for full benchmarks (including `GOLD + AMBIGUOUS` and PyTorch parity) and architecture details.
 
             ### Release Assets
             - `sponsorskippernet-chrome-${{ steps.ver.outputs.version }}.zip` — Load unpacked in `chrome://extensions` (Developer mode).
             - `sponsorskippernet-firefox-${{ steps.ver.outputs.version }}.xpi` — Firefox 128+ MV3 package (load temporarily in `about:debugging` or install unsigned in Firefox Developer Edition / Nightly).
-            - `sponsorskippernet-models-${{ steps.ver.outputs.version }}.tar.gz` / `.zip` — Standalone `v1.5` ONNX weights for `inference/predict.py`.
+            - `sponsorskippernet-models-${{ steps.ver.outputs.version }}.tar.gz` / `.zip` — Standalone `v1.6` ONNX weights for `inference/predict.py`.
             - `SHA256SUMS.txt` — SHA-256 checksums.
           files: |
             release-assets/sponsorskippernet-chrome-*.zip
